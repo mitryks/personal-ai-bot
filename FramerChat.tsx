@@ -5,13 +5,14 @@ import { motion, AnimatePresence } from "framer-motion"
 import { addPropertyControls, ControlType } from "framer"
 
 interface Props {
-    apiEndpoint: string
-    botName: string
-    botRole: string
-    placeholderText: string
+    apiEndpoint:      string
+    botName:          string
+    botRole:          string
+    placeholderText:  string
     suggestedPrompts: string[]
-    avatarInitials: string
-    avatarColor: string
+    avatarInitials:   string
+    avatarColor:      string
+    overlayBg:        string
 }
 
 const defaultPrompts = [
@@ -20,7 +21,7 @@ const defaultPrompts = [
     "Are you open to freelance work?",
 ]
 
-// Exact box-shadow from Delphi source
+// Exact shadow from Delphi source
 const PILL_SHADOW = [
     "0 12px 12px 0 rgba(0,0,0,0.09)",
     "0 17.2px 17.2px -8.6px rgba(0,0,0,0.03)",
@@ -31,17 +32,32 @@ const PILL_SHADOW = [
     "0 2.15px 2.15px 0 rgba(255,255,255,1) inset",
 ].join(", ")
 
-// ── Typing dots ───────────────────────────────────────────────────────────────
+const SPRING = { type: "spring", damping: 32, stiffness: 280 }
 
-function TypingDots({ color }: { color: string }) {
+// ── Sub-components ────────────────────────────────────────────────────────────
+
+function Avatar({ initials, color, size = 40 }: any) {
     return (
-        <div style={{ display: "flex", gap: 5, alignItems: "center", padding: "2px 0" }}>
-            {[0, 0.15, 0.3].map((delay, i) => (
-                <motion.div
-                    key={i}
-                    style={{ width: 6, height: 6, borderRadius: "50%", backgroundColor: color }}
-                    animate={{ opacity: [0.25, 1, 0.25], y: [0, -4, 0] }}
-                    transition={{ repeat: Infinity, duration: 1.0, delay, ease: "easeInOut" }}
+        <div style={{
+            width: size, height: size, borderRadius: "50%",
+            backgroundColor: color, color: "#fff",
+            display: "flex", alignItems: "center", justifyContent: "center",
+            fontSize: size * 0.36, fontWeight: 700, letterSpacing: "-0.02em",
+            flexShrink: 0, userSelect: "none",
+        }}>
+            {initials}
+        </div>
+    )
+}
+
+function TypingDots() {
+    return (
+        <div style={{ display: "flex", gap: 5, alignItems: "center", padding: "3px 0" }}>
+            {[0, 0.14, 0.28].map((delay, i) => (
+                <motion.div key={i}
+                    style={{ width: 6, height: 6, borderRadius: "50%", backgroundColor: "#9C958E" }}
+                    animate={{ opacity: [0.2, 1, 0.2], y: [0, -4, 0] }}
+                    transition={{ repeat: Infinity, duration: 0.9, delay, ease: "easeInOut" }}
                 />
             ))}
         </div>
@@ -52,29 +68,45 @@ function TypingDots({ color }: { color: string }) {
 
 export default function AIProfileChat(props: Props) {
     const {
-        apiEndpoint     = "https://web-production-9f12f9.up.railway.app/api/chat",
-        botName         = "Alexandr Mytryk",
-        botRole         = "Product Designer",
-        placeholderText = "Ask me anything...",
+        apiEndpoint      = "https://web-production-9f12f9.up.railway.app/api/chat",
+        botName          = "Alexandr Mytryk",
+        botRole          = "Product Designer",
+        placeholderText  = "Ask me anything...",
         suggestedPrompts = defaultPrompts,
-        avatarInitials  = "AM",
-        avatarColor     = "#B89A72",
+        avatarInitials   = "AM",
+        avatarColor      = "#B89A72",
+        overlayBg        = "#F6F2EE",
     } = props
 
     const [messages, setMessages] = useState([])
     const [input, setInput]       = useState("")
     const [loading, setLoading]   = useState(false)
     const [error, setError]       = useState(null)
-    const [focused, setFocused]   = useState(false)
+    const [isOpen, setIsOpen]     = useState(false)
     const bottomRef               = useRef(null)
     const inputRef                = useRef(null)
 
+    // Auto-scroll inside the overlay
     useEffect(() => {
-        bottomRef.current?.scrollIntoView({ behavior: "smooth" })
-    }, [messages, loading])
+        if (isOpen) bottomRef.current?.scrollIntoView({ behavior: "smooth" })
+    }, [messages, loading, isOpen])
+
+    // Focus input when overlay opens
+    useEffect(() => {
+        if (isOpen) setTimeout(() => inputRef.current?.focus(), 400)
+    }, [isOpen])
+
+    // Close overlay on Escape
+    useEffect(() => {
+        const handler = (e) => { if (e.key === "Escape") setIsOpen(false) }
+        window.addEventListener("keydown", handler)
+        return () => window.removeEventListener("keydown", handler)
+    }, [])
 
     const send = async (question) => {
         if (!question.trim()) return
+        if (!isOpen) setIsOpen(true)
+
         const next = [...messages, { role: "user", content: question }]
         setMessages(next)
         setInput("")
@@ -104,298 +136,305 @@ export default function AIProfileChat(props: Props) {
 
     const onSubmit = (e) => { e.preventDefault(); send(input) }
 
-    const hasMessages = messages.length > 0 || loading
+    const close = () => setIsOpen(false)
 
-    return (
-        <div style={outerStyle}>
-            {/* ── Messages area ── */}
-            <div style={feedStyle}>
-                <AnimatePresence>
-                    {/* Empty state — suggested prompts float above input */}
-                    {!hasMessages && (
-                        <motion.div
-                            style={emptyStyle}
-                            initial={{ opacity: 0, y: 6 }}
-                            animate={{ opacity: 1, y: 0 }}
-                            exit={{ opacity: 0, y: -4 }}
-                            transition={{ duration: 0.28 }}
-                        >
-                            {/* Identity */}
-                            <div style={identityStyle}>
-                                <div style={{ ...avatarStyle, backgroundColor: avatarColor }}>
-                                    {avatarInitials}
-                                </div>
-                                <div>
-                                    <div style={idNameStyle}>{botName}</div>
-                                    <div style={idRoleStyle}>{botRole}</div>
-                                </div>
-                            </div>
+    // Show suggestions only after the last bot message, when not loading
+    const showSuggestions =
+        messages.length > 0 &&
+        messages[messages.length - 1].role === "bot" &&
+        !loading
 
-                            {/* Prompts */}
-                            <div style={promptsStyle}>
-                                {suggestedPrompts.map((p, i) => (
-                                    <motion.button
-                                        key={i}
-                                        style={promptStyle}
-                                        onClick={() => send(p)}
-                                        whileHover={{ scale: 1.015, backgroundColor: "rgba(255,255,255,0.9)" }}
-                                        whileTap={{ scale: 0.975 }}
-                                        transition={{ duration: 0.1 }}
-                                    >
-                                        <span style={promptIconStyle}>↗</span>
-                                        {p}
-                                    </motion.button>
-                                ))}
-                            </div>
-                        </motion.div>
-                    )}
-                </AnimatePresence>
+    // ── Pill input (reusable in both states) ──────────────────────────────────
 
-                {/* Message list */}
-                <AnimatePresence initial={false}>
-                    {messages.map((msg, i) => (
-                        <motion.div
-                            key={i}
-                            style={{
-                                display: "flex",
-                                justifyContent: msg.role === "user" ? "flex-end" : "flex-start",
-                                alignItems: "flex-end",
-                                gap: 8,
-                            }}
-                            initial={{ opacity: 0, y: 10 }}
-                            animate={{ opacity: 1, y: 0 }}
-                            transition={{ duration: 0.22, ease: "easeOut" }}
-                        >
-                            {msg.role === "bot" && (
-                                <div style={{ ...smallAvatarStyle, backgroundColor: avatarColor }}>
-                                    {avatarInitials}
-                                </div>
-                            )}
-                            <div style={msg.role === "user" ? userBubble : botBubble}>
-                                {msg.content.split("\n").map((line, j, arr) => (
-                                    <React.Fragment key={j}>
-                                        {line}{j < arr.length - 1 && <br />}
-                                    </React.Fragment>
-                                ))}
-                            </div>
-                        </motion.div>
-                    ))}
-                </AnimatePresence>
-
-                {/* Loading */}
-                <AnimatePresence>
-                    {loading && (
-                        <motion.div
-                            style={{ display: "flex", alignItems: "flex-end", gap: 8 }}
-                            initial={{ opacity: 0, y: 8 }}
-                            animate={{ opacity: 1, y: 0 }}
-                            exit={{ opacity: 0 }}
-                        >
-                            <div style={{ ...smallAvatarStyle, backgroundColor: avatarColor }}>
-                                {avatarInitials}
-                            </div>
-                            <div style={{ ...botBubble, padding: "12px 16px" }}>
-                                <TypingDots color="#9C958E" />
-                            </div>
-                        </motion.div>
-                    )}
-                </AnimatePresence>
-
-                {/* Error */}
-                <AnimatePresence>
-                    {error && (
-                        <motion.div
-                            style={errorStyle}
-                            initial={{ opacity: 0 }}
-                            animate={{ opacity: 1 }}
-                            exit={{ opacity: 0 }}
-                        >
-                            {error}
-                        </motion.div>
-                    )}
-                </AnimatePresence>
-
-                <div ref={bottomRef} />
-            </div>
-
-            {/* ── Floating pill input ── */}
-            <div style={pillWrapStyle}>
-                <div
+    const PillInput = ({ compact = false }) => (
+        <div style={{
+            ...pillStyle,
+            backdropFilter: "blur(8px)",
+            WebkitBackdropFilter: "blur(8px)",
+            maxWidth: compact ? "640px" : "520px",
+        }}>
+            <Avatar initials={avatarInitials} color={avatarColor} size={50} />
+            <form onSubmit={onSubmit} style={pillFormStyle}>
+                <input
+                    ref={compact ? inputRef : undefined}
+                    type="text"
+                    value={input}
+                    onChange={(e) => setInput(e.target.value)}
+                    placeholder={placeholderText}
+                    style={pillInputStyle}
+                    disabled={loading}
+                />
+                <button
+                    type="submit"
+                    disabled={!input.trim() || loading}
                     style={{
-                        ...pillStyle,
-                        backdropFilter: "blur(8px)",
-                        WebkitBackdropFilter: "blur(8px)",
+                        ...pillSendStyle,
+                        color: input.trim() ? "#21201C" : "rgba(33,32,28,0.25)",
+                        cursor: input.trim() ? "pointer" : "default",
                     }}
                 >
-                    {/* Avatar badge on the left */}
-                    <div style={{ ...pillAvatarStyle, backgroundColor: avatarColor }}>
-                        {avatarInitials}
-                    </div>
+                    <svg width="20" height="20" viewBox="0 0 24 24" fill="none">
+                        <path fillRule="evenodd" clipRule="evenodd" d="M12 3C12.3315 3 12.6494 3.1317 12.8839 3.36612L18.6339 9.11612C19.122 9.60427 19.122 10.3957 18.6339 10.8839C18.1457 11.372 17.3543 11.372 16.8661 10.8839L13.25 7.26776V19.75C13.25 20.4404 12.6903 21 12 21C11.3096 21 10.75 20.4404 10.75 19.75V7.26777L7.13388 10.8839C6.64573 11.372 5.85427 11.372 5.36612 10.8839C4.87796 10.3957 4.87796 9.60427 5.36612 9.11612L11.1161 3.36612C11.3505 3.1317 11.6685 3 12 3Z" fill="currentColor" />
+                    </svg>
+                </button>
+            </form>
+        </div>
+    )
 
-                    {/* Input */}
-                    <form onSubmit={onSubmit} style={pillFormStyle}>
-                        <input
-                            ref={inputRef}
-                            type="text"
-                            value={input}
-                            onChange={(e) => setInput(e.target.value)}
-                            onFocus={() => setFocused(true)}
-                            onBlur={() => setFocused(false)}
-                            placeholder={placeholderText}
-                            style={pillInputStyle}
-                            disabled={loading}
-                        />
+    return (
+        <div style={rootStyle}>
 
-                        {/* Submit arrow */}
-                        <button
-                            type="submit"
-                            disabled={!input.trim() || loading}
-                            style={{
-                                ...pillSendStyle,
-                                color: input.trim() ? "#21201C" : "rgba(33,32,28,0.28)",
-                                cursor: input.trim() ? "pointer" : "default",
-                            }}
+            {/* ── Default state: just the floating pill ── */}
+            <AnimatePresence>
+                {!isOpen && (
+                    <motion.div
+                        style={defaultPillWrapStyle}
+                        initial={{ opacity: 0, y: 16 }}
+                        animate={{ opacity: 1, y: 0 }}
+                        exit={{ opacity: 0, y: 20, scale: 0.97 }}
+                        transition={SPRING}
+                    >
+                        <PillInput />
+                    </motion.div>
+                )}
+            </AnimatePresence>
+
+            {/* ── Fullscreen overlay ── */}
+            <AnimatePresence>
+                {isOpen && (
+                    <motion.div
+                        style={{ ...overlayStyle, backgroundColor: overlayBg }}
+                        initial={{ y: "100%" }}
+                        animate={{ y: 0 }}
+                        exit={{ y: "100%" }}
+                        transition={SPRING}
+                    >
+                        {/* Top bar */}
+                        <motion.div
+                            style={topBarStyle}
+                            initial={{ opacity: 0 }}
+                            animate={{ opacity: 1 }}
+                            transition={{ delay: 0.18, duration: 0.2 }}
                         >
-                            {/* Up-arrow SVG (matches Delphi exactly) */}
-                            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
-                                <path fillRule="evenodd" clipRule="evenodd" d="M12 3C12.3315 3 12.6494 3.1317 12.8839 3.36612L18.6339 9.11612C19.122 9.60427 19.122 10.3957 18.6339 10.8839C18.1457 11.372 17.3543 11.372 16.8661 10.8839L13.25 7.26776V19.75C13.25 20.4404 12.6903 21 12 21C11.3096 21 10.75 20.4404 10.75 19.75V7.26777L7.13388 10.8839C6.64573 11.372 5.85427 11.372 5.36612 10.8839C4.87796 10.3957 4.87796 9.60427 5.36612 9.11612L11.1161 3.36612C11.3505 3.1317 11.6685 3 12 3Z" fill="currentColor"
-                                />
-                            </svg>
-                        </button>
-                    </form>
-                </div>
-            </div>
+                            <button onClick={close} style={backBtnStyle}>
+                                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                                    <polyline points="15 18 9 12 15 6" />
+                                </svg>
+                                <span>Back</span>
+                            </button>
+
+                            <div style={topIdentityStyle}>
+                                <Avatar initials={avatarInitials} color={avatarColor} size={28} />
+                                <span style={topNameStyle}>{botName}</span>
+                            </div>
+
+                            <div style={{ width: 80 }} /> {/* balance */}
+                        </motion.div>
+
+                        {/* Messages feed */}
+                        <div style={feedStyle}>
+                            <AnimatePresence initial={false}>
+                                {messages.map((msg, i) => (
+                                    <motion.div key={i}
+                                        style={{
+                                            display: "flex",
+                                            justifyContent: msg.role === "user" ? "flex-end" : "flex-start",
+                                            alignItems: "flex-end",
+                                            gap: 8,
+                                        }}
+                                        initial={{ opacity: 0, y: 14 }}
+                                        animate={{ opacity: 1, y: 0 }}
+                                        transition={{ duration: 0.24, ease: [0.16, 1, 0.3, 1] }}
+                                    >
+                                        {msg.role === "bot" && (
+                                            <Avatar initials={avatarInitials} color={avatarColor} size={26} />
+                                        )}
+                                        <div style={msg.role === "user" ? userBubble : botBubble}>
+                                            {msg.content.split("\n").map((line, j, arr) => (
+                                                <React.Fragment key={j}>
+                                                    {line}{j < arr.length - 1 && <br />}
+                                                </React.Fragment>
+                                            ))}
+                                        </div>
+                                    </motion.div>
+                                ))}
+                            </AnimatePresence>
+
+                            {/* Typing indicator */}
+                            <AnimatePresence>
+                                {loading && (
+                                    <motion.div
+                                        style={{ display: "flex", alignItems: "flex-end", gap: 8 }}
+                                        initial={{ opacity: 0, y: 10 }}
+                                        animate={{ opacity: 1, y: 0 }}
+                                        exit={{ opacity: 0, scale: 0.95 }}
+                                        transition={{ duration: 0.2 }}
+                                    >
+                                        <Avatar initials={avatarInitials} color={avatarColor} size={26} />
+                                        <div style={{ ...botBubble, padding: "11px 16px" }}>
+                                            <TypingDots />
+                                        </div>
+                                    </motion.div>
+                                )}
+                            </AnimatePresence>
+
+                            {/* Error */}
+                            <AnimatePresence>
+                                {error && (
+                                    <motion.div style={errorStyle}
+                                        initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}
+                                    >
+                                        {error}
+                                    </motion.div>
+                                )}
+                            </AnimatePresence>
+
+                            {/* Suggestion pills — appear after bot replies */}
+                            <AnimatePresence>
+                                {showSuggestions && (
+                                    <motion.div
+                                        style={suggestionsStyle}
+                                        initial={{ opacity: 0, y: 10 }}
+                                        animate={{ opacity: 1, y: 0 }}
+                                        exit={{ opacity: 0 }}
+                                        transition={{ delay: 0.15, duration: 0.28, ease: [0.16, 1, 0.3, 1] }}
+                                    >
+                                        {suggestedPrompts.map((p, i) => (
+                                            <motion.button
+                                                key={i}
+                                                style={suggestionPillStyle}
+                                                onClick={() => send(p)}
+                                                initial={{ opacity: 0, y: 6 }}
+                                                animate={{ opacity: 1, y: 0 }}
+                                                transition={{ delay: 0.18 + i * 0.07, duration: 0.22 }}
+                                                whileHover={{ scale: 1.02, backgroundColor: "rgba(255,255,255,0.95)" }}
+                                                whileTap={{ scale: 0.97 }}
+                                            >
+                                                <span style={{ opacity: 0.5, marginRight: 6 }}>↗</span>
+                                                {p}
+                                            </motion.button>
+                                        ))}
+                                    </motion.div>
+                                )}
+                            </AnimatePresence>
+
+                            <div ref={bottomRef} style={{ height: 8 }} />
+                        </div>
+
+                        {/* Bottom pill input */}
+                        <motion.div
+                            style={overlayPillWrapStyle}
+                            initial={{ opacity: 0, y: 20 }}
+                            animate={{ opacity: 1, y: 0 }}
+                            transition={{ delay: 0.1, ...SPRING }}
+                        >
+                            <PillInput compact />
+                        </motion.div>
+                    </motion.div>
+                )}
+            </AnimatePresence>
         </div>
     )
 }
 
 // ── Styles ────────────────────────────────────────────────────────────────────
 
-const SAND_BG  = "#FAF8F5"
-const DARK     = "#21201C"
-const MID      = "#6B6560"
-const BORDER   = "rgba(33,32,28,0.08)"
+const DARK   = "#21201C"
+const MID    = "#6B6560"
+const BORDER = "rgba(33,32,28,0.08)"
 
-const outerStyle: React.CSSProperties = {
-    display: "flex",
-    flexDirection: "column",
+const rootStyle: React.CSSProperties = {
+    position: "relative",
     width: "100%",
     height: "100%",
     fontFamily: '-apple-system, BlinkMacSystemFont, "Inter", "Segoe UI", sans-serif',
     WebkitFontSmoothing: "antialiased",
-    position: "relative",
     overflow: "hidden",
+}
+
+// Default: pill centered at bottom
+const defaultPillWrapStyle: React.CSSProperties = {
+    position: "absolute",
+    bottom: 24,
+    left: 0,
+    right: 0,
+    display: "flex",
+    justifyContent: "center",
+    padding: "0 20px",
+    pointerEvents: "auto",
+}
+
+// Fullscreen overlay — covers entire viewport on published site
+const overlayStyle: React.CSSProperties = {
+    position: "fixed",
+    inset: 0,
+    zIndex: 9999,
+    display: "flex",
+    flexDirection: "column",
+    overflow: "hidden",
+}
+
+const topBarStyle: React.CSSProperties = {
+    display: "flex",
+    alignItems: "center",
+    justifyContent: "space-between",
+    padding: "16px 20px",
+    borderBottom: `1px solid ${BORDER}`,
+    flexShrink: 0,
+}
+
+const backBtnStyle: React.CSSProperties = {
+    display: "flex",
+    alignItems: "center",
+    gap: 6,
+    background: "none",
+    border: "none",
+    color: MID,
+    fontSize: "14px",
+    fontWeight: 500,
+    cursor: "pointer",
+    padding: "6px 10px 6px 4px",
+    borderRadius: "8px",
+    fontFamily: "inherit",
+    letterSpacing: "-0.01em",
+    width: 80,
+}
+
+const topIdentityStyle: React.CSSProperties = {
+    display: "flex",
+    alignItems: "center",
+    gap: 8,
+}
+
+const topNameStyle: React.CSSProperties = {
+    fontSize: "14px",
+    fontWeight: 600,
+    color: DARK,
+    letterSpacing: "-0.01em",
 }
 
 const feedStyle: React.CSSProperties = {
     flex: 1,
     overflowY: "auto",
-    padding: "24px 20px 12px",
+    padding: "24px 20px 8px",
     display: "flex",
     flexDirection: "column",
-    gap: "16px",
+    gap: 14,
     scrollbarWidth: "none",
-}
-
-// Empty state
-const emptyStyle: React.CSSProperties = {
-    display: "flex",
-    flexDirection: "column",
-    gap: "20px",
-    flex: 1,
-    justifyContent: "flex-end",
-    paddingBottom: "8px",
-}
-
-const identityStyle: React.CSSProperties = {
-    display: "flex",
-    alignItems: "center",
-    gap: "12px",
-}
-
-const avatarStyle: React.CSSProperties = {
-    width: 44,
-    height: 44,
-    borderRadius: "50%",
-    color: "#fff",
-    display: "flex",
-    alignItems: "center",
-    justifyContent: "center",
-    fontSize: 16,
-    fontWeight: 700,
-    letterSpacing: "-0.02em",
-    flexShrink: 0,
-}
-
-const idNameStyle: React.CSSProperties = {
-    fontSize: "16px",
-    fontWeight: 700,
-    color: DARK,
-    letterSpacing: "-0.02em",
-    lineHeight: 1.2,
-}
-
-const idRoleStyle: React.CSSProperties = {
-    fontSize: "13px",
-    color: MID,
-    marginTop: 2,
-}
-
-const promptsStyle: React.CSSProperties = {
-    display: "flex",
-    flexDirection: "column",
-    gap: "6px",
-}
-
-const promptStyle: React.CSSProperties = {
-    display: "flex",
-    alignItems: "center",
-    gap: "10px",
-    padding: "11px 16px",
-    backgroundColor: "rgba(255,255,255,0.6)",
-    border: `1px solid ${BORDER}`,
-    borderRadius: "14px",
-    color: DARK,
-    fontSize: "14px",
-    cursor: "pointer",
-    textAlign: "left",
-    fontFamily: "inherit",
-    letterSpacing: "-0.01em",
-    lineHeight: 1.4,
-    boxShadow: "0 1px 3px rgba(0,0,0,0.04)",
-}
-
-const promptIconStyle: React.CSSProperties = {
-    color: MID,
-    fontSize: "14px",
-    flexShrink: 0,
-    opacity: 0.6,
-}
-
-// Message bubbles
-const smallAvatarStyle: React.CSSProperties = {
-    width: 26,
-    height: 26,
-    borderRadius: "50%",
-    color: "#fff",
-    display: "flex",
-    alignItems: "center",
-    justifyContent: "center",
-    fontSize: 10,
-    fontWeight: 700,
-    flexShrink: 0,
-    letterSpacing: "-0.01em",
-    marginBottom: 2,
+    maxWidth: 700,
+    width: "100%",
+    margin: "0 auto",
+    boxSizing: "border-box",
 }
 
 const userBubble: React.CSSProperties = {
     backgroundColor: DARK,
     color: "#F8F5F1",
-    padding: "10px 15px",
-    borderRadius: "18px 18px 4px 18px",
-    fontSize: "14px",
+    padding: "10px 16px",
+    borderRadius: "20px 20px 4px 20px",
+    fontSize: "15px",
     lineHeight: 1.55,
-    maxWidth: "76%",
+    maxWidth: "72%",
     wordBreak: "break-word",
     letterSpacing: "-0.01em",
 }
@@ -403,11 +442,11 @@ const userBubble: React.CSSProperties = {
 const botBubble: React.CSSProperties = {
     backgroundColor: "rgba(255,255,255,0.72)",
     color: DARK,
-    padding: "10px 15px",
-    borderRadius: "18px 18px 18px 4px",
-    fontSize: "14px",
-    lineHeight: 1.55,
-    maxWidth: "76%",
+    padding: "10px 16px",
+    borderRadius: "20px 20px 20px 4px",
+    fontSize: "15px",
+    lineHeight: 1.6,
+    maxWidth: "80%",
     wordBreak: "break-word",
     letterSpacing: "-0.01em",
     border: `1px solid ${BORDER}`,
@@ -417,46 +456,59 @@ const botBubble: React.CSSProperties = {
 const errorStyle: React.CSSProperties = {
     color: "#8B2020",
     backgroundColor: "rgba(200,60,60,0.07)",
-    border: "1px solid rgba(200,60,60,0.14)",
+    border: "1px solid rgba(200,60,60,0.12)",
     padding: "9px 14px",
     borderRadius: "10px",
     fontSize: "13px",
     textAlign: "center",
 }
 
-// Pill input
-const pillWrapStyle: React.CSSProperties = {
-    padding: "0 16px 20px",
+const suggestionsStyle: React.CSSProperties = {
     display: "flex",
-    justifyContent: "center",
+    flexDirection: "column",
+    gap: 6,
+    marginTop: 4,
+    paddingLeft: 34, // align with bot bubble (avatar width + gap)
 }
 
+const suggestionPillStyle: React.CSSProperties = {
+    display: "inline-flex",
+    alignItems: "center",
+    padding: "9px 14px",
+    backgroundColor: "rgba(255,255,255,0.6)",
+    border: `1px solid ${BORDER}`,
+    borderRadius: "20px",
+    color: DARK,
+    fontSize: "13px",
+    cursor: "pointer",
+    textAlign: "left",
+    fontFamily: "inherit",
+    letterSpacing: "-0.01em",
+    lineHeight: 1.3,
+    boxShadow: "0 1px 3px rgba(0,0,0,0.04)",
+    whiteSpace: "nowrap",
+    alignSelf: "flex-start",
+}
+
+const overlayPillWrapStyle: React.CSSProperties = {
+    padding: "12px 20px 24px",
+    display: "flex",
+    justifyContent: "center",
+    flexShrink: 0,
+    borderTop: `1px solid ${BORDER}`,
+}
+
+// Pill shared style
 const pillStyle: React.CSSProperties = {
     width: "100%",
-    maxWidth: "520px",
     height: "66px",
     borderRadius: "48px",
-    backgroundColor: "rgba(250,248,245,0.85)",
+    backgroundColor: "rgba(250,248,245,0.88)",
     boxShadow: PILL_SHADOW,
     display: "flex",
     alignItems: "center",
     padding: "7px",
-    gap: "0",
     overflow: "hidden",
-}
-
-const pillAvatarStyle: React.CSSProperties = {
-    width: 50,
-    height: 50,
-    borderRadius: "999px",
-    color: "#fff",
-    display: "flex",
-    alignItems: "center",
-    justifyContent: "center",
-    fontSize: 15,
-    fontWeight: 700,
-    letterSpacing: "-0.02em",
-    flexShrink: 0,
 }
 
 const pillFormStyle: React.CSSProperties = {
@@ -464,7 +516,7 @@ const pillFormStyle: React.CSSProperties = {
     display: "flex",
     alignItems: "center",
     minWidth: 0,
-    paddingLeft: "4px",
+    paddingLeft: 4,
 }
 
 const pillInputStyle: React.CSSProperties = {
@@ -503,31 +555,12 @@ addPropertyControls(AIProfileChat, {
         title: "API Endpoint",
         defaultValue: "https://web-production-9f12f9.up.railway.app/api/chat",
     },
-    botName: {
-        type: ControlType.String,
-        title: "Name",
-        defaultValue: "Alexandr Mytryk",
-    },
-    botRole: {
-        type: ControlType.String,
-        title: "Role",
-        defaultValue: "Product Designer",
-    },
-    avatarInitials: {
-        type: ControlType.String,
-        title: "Initials",
-        defaultValue: "AM",
-    },
-    avatarColor: {
-        type: ControlType.Color,
-        title: "Avatar Color",
-        defaultValue: "#B89A72",
-    },
-    placeholderText: {
-        type: ControlType.String,
-        title: "Placeholder",
-        defaultValue: "Ask me anything...",
-    },
+    botName:         { type: ControlType.String, title: "Name",         defaultValue: "Alexandr Mytryk" },
+    botRole:         { type: ControlType.String, title: "Role",         defaultValue: "Product Designer" },
+    avatarInitials:  { type: ControlType.String, title: "Initials",     defaultValue: "AM" },
+    avatarColor:     { type: ControlType.Color,  title: "Avatar Color", defaultValue: "#B89A72" },
+    overlayBg:       { type: ControlType.Color,  title: "Overlay BG",  defaultValue: "#F6F2EE" },
+    placeholderText: { type: ControlType.String, title: "Placeholder",  defaultValue: "Ask me anything..." },
     suggestedPrompts: {
         type: ControlType.Array,
         title: "Suggested Prompts",
