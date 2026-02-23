@@ -83,7 +83,10 @@ function PillInput({ avatarInitials, avatarColor, input, onInputChange, onSubmit
             <form onSubmit={onSubmit} style={pillFormStyle}>
                 <input
                     ref={inputRef}
+                    id="chat-input"
+                    name="message"
                     type="text"
+                    autoComplete="off"
                     value={input}
                     onChange={onInputChange}
                     placeholder={placeholderText}
