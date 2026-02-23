@@ -1,0 +1,64 @@
+{
+    "identity": {
+        "name": "Alexandr Mytryk",
+        "title": "Product Designer",
+        "location": "Krakow, Poland",
+        "bio": "Design & Product Engineer, primarily focused on building digital products. I combine design thinking with technical skills to create seamless user experiences."
+    },
+    "experience": [
+        {
+            "company": "Aventus Group",
+            "role": "Product Designer",
+            "duration": "2024 - Present",
+            "description": "Leading design for a high-growth fintech company, focusing on lending platforms and financial tools."
+        }
+    ],
+    "skills": {
+        "technical": [
+            "HTML/CSS",
+            "JavaScript",
+            "React",
+            "Node.js",
+            "PostgreSQL",
+            "AWS"
+        ],
+        "tools": [
+            "Figma",
+            "Protopie",
+            "Webflow"
+        ],
+        "soft_skills": [
+            "Problem Solving",
+            "Cross-functional Collaboration",
+            "User Empathy"
+        ]
+    },
+    "projects": [
+        {
+            "name": "AI Icon Search",
+            "url": "https://ai-icon-search.vercel.app/",
+            "description": "AI-powered icon search engine that uses AI to find icons based on natural language descriptions.",
+            "tech_stack": [
+                "Next.js",
+                "TypeScript",
+                "Tailwind CSS",
+                "OpenAI API"
+            ]
+        }
+    ],
+    "current_focus": "Building AI-powered design tools and improving the handoff experience between design and engineering.",
+    "values": [
+        "AI Coding Environment",
+        "Automation tools"
+    ],
+    "personality_traits": [
+        "Direct",
+        "Analytical"
+    ],
+    "faqs": [
+        {
+            "question": "Are you open to freelance work?",
+            "answer": "Yes, I am currently taking on select projects."
+        }
+    ]
+}
