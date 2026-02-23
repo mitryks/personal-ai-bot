@@ -347,21 +347,22 @@ const rootStyle: React.CSSProperties = {
     position: "relative",
     width: "100%",
     height: "100%",
+    minHeight: 80,
+    display: "flex",
+    flexDirection: "column",
+    justifyContent: "flex-end", // pill always visible at bottom
     fontFamily: '-apple-system, BlinkMacSystemFont, "Inter", "Segoe UI", sans-serif',
     WebkitFontSmoothing: "antialiased",
-    overflow: "hidden",
+    // no overflow: hidden — that was clipping the pill in Framer's canvas
 }
 
-// Default: pill centered at bottom
+// Default: pill in normal flow, pushed to bottom by rootStyle's justify-content
 const defaultPillWrapStyle: React.CSSProperties = {
-    position: "absolute",
-    bottom: 24,
-    left: 0,
-    right: 0,
     display: "flex",
     justifyContent: "center",
-    padding: "0 20px",
-    pointerEvents: "auto",
+    padding: "0 20px 24px",
+    width: "100%",
+    boxSizing: "border-box",
 }
 
 // Fullscreen overlay — covers entire viewport on published site
