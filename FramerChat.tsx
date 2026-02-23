@@ -1,9 +1,7 @@
-// @ts-nocheck – This file runs inside Framer's environment, not locally.
-// All types (React, framer-motion, framer) are provided by Framer's runtime.
+// @ts-nocheck – Runs inside Framer's environment. All types provided by Framer's runtime.
 import * as React from "react"
 import { useState, useRef, useEffect } from "react"
 import { motion, AnimatePresence } from "framer-motion"
-// @ts-ignore – "framer" is available in Framer's runtime environment
 import { addPropertyControls, ControlType } from "framer"
 
 interface Props {
@@ -13,178 +11,139 @@ interface Props {
     placeholderText: string
     suggestedPrompts: string[]
     avatarInitials: string
+    avatarColor: string
 }
 
-const defaultSuggestedPrompts = [
-    "What are your core skills?",
-    "Tell me about your latest project.",
-    "Are you available for freelance work?",
+const defaultPrompts = [
+    "What are you currently working on?",
+    "What's your tech stack?",
+    "Are you open to freelance work?",
 ]
 
-// ── Avatar ───────────────────────────────────────────────────────────────────
+// Exact box-shadow from Delphi source
+const PILL_SHADOW = [
+    "0 12px 12px 0 rgba(0,0,0,0.09)",
+    "0 17.2px 17.2px -8.6px rgba(0,0,0,0.03)",
+    "0 8.6px 8.6px -4.3px rgba(0,0,0,0.03)",
+    "0 4.3px 4.3px -2.15px rgba(0,0,0,0.03)",
+    "0 1.075px 1.075px -0.538px rgba(0,0,0,0.03)",
+    "0 -2.15px 2.15px 0 rgba(255,255,255,1) inset",
+    "0 2.15px 2.15px 0 rgba(255,255,255,1) inset",
+].join(", ")
 
-function Avatar({ initials, size = 32 }: { initials: string; size?: number }) {
+// ── Typing dots ───────────────────────────────────────────────────────────────
+
+function TypingDots({ color }: { color: string }) {
     return (
-        <div
-            style={{
-                width: size,
-                height: size,
-                borderRadius: "50%",
-                backgroundColor: "#C4A882",
-                color: "#FAF7F4",
-                display: "flex",
-                alignItems: "center",
-                justifyContent: "center",
-                fontSize: size * 0.38,
-                fontWeight: 600,
-                letterSpacing: "-0.02em",
-                flexShrink: 0,
-                userSelect: "none",
-            }}
-        >
-            {initials}
-        </div>
-    )
-}
-
-// ── Typing indicator ─────────────────────────────────────────────────────────
-
-function TypingDots() {
-    return (
-        <div style={{ display: "flex", alignItems: "center", gap: 4, padding: "4px 0" }}>
-            {[0, 0.18, 0.36].map((delay, i) => (
+        <div style={{ display: "flex", gap: 5, alignItems: "center", padding: "2px 0" }}>
+            {[0, 0.15, 0.3].map((delay, i) => (
                 <motion.div
                     key={i}
-                    style={{
-                        width: 7,
-                        height: 7,
-                        borderRadius: "50%",
-                        backgroundColor: "#A09A93",
-                    }}
-                    animate={{ opacity: [0.3, 1, 0.3], y: [0, -3, 0] }}
-                    transition={{ repeat: Infinity, duration: 1.1, delay, ease: "easeInOut" }}
+                    style={{ width: 6, height: 6, borderRadius: "50%", backgroundColor: color }}
+                    animate={{ opacity: [0.25, 1, 0.25], y: [0, -4, 0] }}
+                    transition={{ repeat: Infinity, duration: 1.0, delay, ease: "easeInOut" }}
                 />
             ))}
         </div>
     )
 }
 
-// ── Main component ───────────────────────────────────────────────────────────
+// ── Main ──────────────────────────────────────────────────────────────────────
 
 export default function AIProfileChat(props: Props) {
     const {
-        apiEndpoint = "https://web-production-9f12f9.up.railway.app/api/chat",
-        botName = "Alexandr Mytryk",
-        botRole = "Product Designer",
+        apiEndpoint     = "https://web-production-9f12f9.up.railway.app/api/chat",
+        botName         = "Alexandr Mytryk",
+        botRole         = "Product Designer",
         placeholderText = "Ask me anything...",
-        suggestedPrompts = defaultSuggestedPrompts,
-        avatarInitials = "AM",
+        suggestedPrompts = defaultPrompts,
+        avatarInitials  = "AM",
+        avatarColor     = "#B89A72",
     } = props
 
-    const [messages, setMessages] = useState<
-        Array<{ role: "user" | "bot"; content: string }>
-    >([])
-    const [inputValue, setInputValue] = useState("")
-    const [isLoading, setIsLoading] = useState(false)
-    const [error, setError] = useState<string | null>(null)
-    const [inputFocused, setInputFocused] = useState(false)
-    const messagesEndRef = useRef<HTMLDivElement>(null)
+    const [messages, setMessages] = useState([])
+    const [input, setInput]       = useState("")
+    const [loading, setLoading]   = useState(false)
+    const [error, setError]       = useState(null)
+    const [focused, setFocused]   = useState(false)
+    const bottomRef               = useRef(null)
+    const inputRef                = useRef(null)
 
     useEffect(() => {
-        messagesEndRef.current?.scrollIntoView({ behavior: "smooth" })
-    }, [messages, isLoading])
+        bottomRef.current?.scrollIntoView({ behavior: "smooth" })
+    }, [messages, loading])
 
-    const handleSend = async (question: string) => {
+    const send = async (question) => {
         if (!question.trim()) return
-
-        const newMessages = [...messages, { role: "user" as const, content: question }]
-        setMessages(newMessages)
-        setInputValue("")
-        setIsLoading(true)
+        const next = [...messages, { role: "user", content: question }]
+        setMessages(next)
+        setInput("")
+        setLoading(true)
         setError(null)
 
         try {
-            const history = newMessages.map((msg) => ({
-                role: msg.role === "bot" ? "assistant" : "user",
-                content: msg.content,
+            const history = next.map((m) => ({
+                role: m.role === "bot" ? "assistant" : "user",
+                content: m.content,
             }))
-
-            const response = await fetch(apiEndpoint, {
+            const res  = await fetch(apiEndpoint, {
                 method: "POST",
                 headers: { "Content-Type": "application/json" },
                 body: JSON.stringify({ messages: history }),
             })
-
-            if (!response.ok) throw new Error("Network response was not ok")
-
-            const data = await response.json()
+            if (!res.ok) throw new Error()
+            const data = await res.json()
             if (data.error) throw new Error(data.error)
-
-            setMessages((prev) => [...prev, { role: "bot", content: data.answer }])
-        } catch (err) {
-            console.error(err)
-            setError("Connection issue. Please try again.")
+            setMessages((p) => [...p, { role: "bot", content: data.answer }])
+        } catch {
+            setError("Couldn't connect. Try again.")
         } finally {
-            setIsLoading(false)
+            setLoading(false)
         }
     }
 
-    const onSubmit = (e: React.FormEvent) => {
-        e.preventDefault()
-        handleSend(inputValue)
-    }
+    const onSubmit = (e) => { e.preventDefault(); send(input) }
 
-    const isEmpty = messages.length === 0 && !isLoading
+    const hasMessages = messages.length > 0 || loading
 
     return (
-        <div style={containerStyle}>
-            {/* Header */}
-            <div style={headerStyle}>
-                <Avatar initials={avatarInitials} size={38} />
-                <div>
-                    <div style={headerNameStyle}>{botName}</div>
-                    <div style={headerRoleStyle}>{botRole}</div>
-                </div>
-                <div style={onlinePillStyle}>
-                    <div style={onlineDotStyle} />
-                    <span>Online</span>
-                </div>
-            </div>
-
-            {/* Chat area */}
-            <div style={chatAreaStyle}>
+        <div style={outerStyle}>
+            {/* ── Messages area ── */}
+            <div style={feedStyle}>
                 <AnimatePresence>
-                    {isEmpty && (
+                    {/* Empty state — suggested prompts float above input */}
+                    {!hasMessages && (
                         <motion.div
-                            style={emptyStateStyle}
-                            initial={{ opacity: 0, y: 8 }}
+                            style={emptyStyle}
+                            initial={{ opacity: 0, y: 6 }}
                             animate={{ opacity: 1, y: 0 }}
-                            exit={{ opacity: 0 }}
-                            transition={{ duration: 0.3 }}
+                            exit={{ opacity: 0, y: -4 }}
+                            transition={{ duration: 0.28 }}
                         >
-                            {/* Profile card */}
-                            <div style={profileCardStyle}>
-                                <Avatar initials={avatarInitials} size={56} />
-                                <div style={profileCardNameStyle}>{botName}</div>
-                                <div style={profileCardRoleStyle}>{botRole}</div>
-                                <p style={profileCardBioStyle}>
-                                    Ask me anything about my background, work, skills, or projects.
-                                </p>
+                            {/* Identity */}
+                            <div style={identityStyle}>
+                                <div style={{ ...avatarStyle, backgroundColor: avatarColor }}>
+                                    {avatarInitials}
+                                </div>
+                                <div>
+                                    <div style={idNameStyle}>{botName}</div>
+                                    <div style={idRoleStyle}>{botRole}</div>
+                                </div>
                             </div>
 
-                            {/* Suggested prompts */}
-                            <div style={promptsWrapStyle}>
-                                {suggestedPrompts.map((prompt, i) => (
+                            {/* Prompts */}
+                            <div style={promptsStyle}>
+                                {suggestedPrompts.map((p, i) => (
                                     <motion.button
                                         key={i}
-                                        style={promptButtonStyle}
-                                        onClick={() => handleSend(prompt)}
-                                        whileHover={{ backgroundColor: "#EDE8E2", scale: 1.01 }}
-                                        whileTap={{ scale: 0.98 }}
-                                        transition={{ duration: 0.12 }}
+                                        style={promptStyle}
+                                        onClick={() => send(p)}
+                                        whileHover={{ scale: 1.015, backgroundColor: "rgba(255,255,255,0.9)" }}
+                                        whileTap={{ scale: 0.975 }}
+                                        transition={{ duration: 0.1 }}
                                     >
-                                        <span style={promptArrowStyle}>↗</span>
-                                        {prompt}
+                                        <span style={promptIconStyle}>↗</span>
+                                        {p}
                                     </motion.button>
                                 ))}
                             </div>
@@ -192,35 +151,30 @@ export default function AIProfileChat(props: Props) {
                     )}
                 </AnimatePresence>
 
-                {/* Messages */}
+                {/* Message list */}
                 <AnimatePresence initial={false}>
-                    {messages.map((msg, index) => (
+                    {messages.map((msg, i) => (
                         <motion.div
-                            key={index}
+                            key={i}
                             style={{
-                                ...messageRowStyle,
-                                flexDirection: msg.role === "user" ? "row-reverse" : "row",
+                                display: "flex",
+                                justifyContent: msg.role === "user" ? "flex-end" : "flex-start",
+                                alignItems: "flex-end",
+                                gap: 8,
                             }}
                             initial={{ opacity: 0, y: 10 }}
                             animate={{ opacity: 1, y: 0 }}
-                            transition={{ duration: 0.25, ease: "easeOut" }}
+                            transition={{ duration: 0.22, ease: "easeOut" }}
                         >
                             {msg.role === "bot" && (
-                                <div style={{ alignSelf: "flex-end", marginBottom: 2 }}>
-                                    <Avatar initials={avatarInitials} size={28} />
+                                <div style={{ ...smallAvatarStyle, backgroundColor: avatarColor }}>
+                                    {avatarInitials}
                                 </div>
                             )}
-                            <div
-                                style={
-                                    msg.role === "user"
-                                        ? userBubbleStyle
-                                        : botBubbleStyle
-                                }
-                            >
-                                {msg.content.split("\n").map((line, i, arr) => (
-                                    <React.Fragment key={i}>
-                                        {line}
-                                        {i < arr.length - 1 && <br />}
+                            <div style={msg.role === "user" ? userBubble : botBubble}>
+                                {msg.content.split("\n").map((line, j, arr) => (
+                                    <React.Fragment key={j}>
+                                        {line}{j < arr.length - 1 && <br />}
                                     </React.Fragment>
                                 ))}
                             </div>
@@ -228,312 +182,320 @@ export default function AIProfileChat(props: Props) {
                     ))}
                 </AnimatePresence>
 
-                {/* Loading indicator */}
+                {/* Loading */}
                 <AnimatePresence>
-                    {isLoading && (
+                    {loading && (
                         <motion.div
-                            style={messageRowStyle}
+                            style={{ display: "flex", alignItems: "flex-end", gap: 8 }}
                             initial={{ opacity: 0, y: 8 }}
                             animate={{ opacity: 1, y: 0 }}
                             exit={{ opacity: 0 }}
-                            transition={{ duration: 0.2 }}
                         >
-                            <div style={{ alignSelf: "flex-end", marginBottom: 2 }}>
-                                <Avatar initials={avatarInitials} size={28} />
+                            <div style={{ ...smallAvatarStyle, backgroundColor: avatarColor }}>
+                                {avatarInitials}
                             </div>
-                            <div style={botBubbleStyle}>
-                                <TypingDots />
+                            <div style={{ ...botBubble, padding: "12px 16px" }}>
+                                <TypingDots color="#9C958E" />
                             </div>
                         </motion.div>
                     )}
                 </AnimatePresence>
 
                 {/* Error */}
-                {error && (
-                    <motion.div
-                        style={errorStyle}
-                        initial={{ opacity: 0 }}
-                        animate={{ opacity: 1 }}
-                    >
-                        {error}
-                    </motion.div>
-                )}
+                <AnimatePresence>
+                    {error && (
+                        <motion.div
+                            style={errorStyle}
+                            initial={{ opacity: 0 }}
+                            animate={{ opacity: 1 }}
+                            exit={{ opacity: 0 }}
+                        >
+                            {error}
+                        </motion.div>
+                    )}
+                </AnimatePresence>
 
-                <div ref={messagesEndRef} />
+                <div ref={bottomRef} />
             </div>
 
-            {/* Input bar */}
-            <form onSubmit={onSubmit} style={inputBarStyle}>
+            {/* ── Floating pill input ── */}
+            <div style={pillWrapStyle}>
                 <div
                     style={{
-                        ...inputWrapStyle,
-                        boxShadow: inputFocused
-                            ? "0 0 0 2px rgba(33,32,28,0.18)"
-                            : "0 0 0 1px rgba(33,32,28,0.12)",
+                        ...pillStyle,
+                        backdropFilter: "blur(8px)",
+                        WebkitBackdropFilter: "blur(8px)",
                     }}
                 >
-                    <input
-                        type="text"
-                        value={inputValue}
-                        onChange={(e) => setInputValue(e.target.value)}
-                        onFocus={() => setInputFocused(true)}
-                        onBlur={() => setInputFocused(false)}
-                        placeholder={placeholderText}
-                        style={inputStyle}
-                        disabled={isLoading}
-                    />
-                    <button
-                        type="submit"
-                        style={{
-                            ...sendButtonStyle,
-                            backgroundColor: inputValue.trim() ? "#21201C" : "#C4C0BB",
-                            cursor: inputValue.trim() ? "pointer" : "default",
-                        }}
-                        disabled={!inputValue.trim() || isLoading}
-                    >
-                        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
-                            <line x1="12" y1="19" x2="12" y2="5" />
-                            <polyline points="5 12 12 5 19 12" />
-                        </svg>
-                    </button>
+                    {/* Avatar badge on the left */}
+                    <div style={{ ...pillAvatarStyle, backgroundColor: avatarColor }}>
+                        {avatarInitials}
+                    </div>
+
+                    {/* Input */}
+                    <form onSubmit={onSubmit} style={pillFormStyle}>
+                        <input
+                            ref={inputRef}
+                            type="text"
+                            value={input}
+                            onChange={(e) => setInput(e.target.value)}
+                            onFocus={() => setFocused(true)}
+                            onBlur={() => setFocused(false)}
+                            placeholder={placeholderText}
+                            style={pillInputStyle}
+                            disabled={loading}
+                        />
+
+                        {/* Submit arrow */}
+                        <button
+                            type="submit"
+                            disabled={!input.trim() || loading}
+                            style={{
+                                ...pillSendStyle,
+                                color: input.trim() ? "#21201C" : "rgba(33,32,28,0.28)",
+                                cursor: input.trim() ? "pointer" : "default",
+                            }}
+                        >
+                            {/* Up-arrow SVG (matches Delphi exactly) */}
+                            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
+                                <path fillRule="evenodd" clipRule="evenodd" d="M12 3C12.3315 3 12.6494 3.1317 12.8839 3.36612L18.6339 9.11612C19.122 9.60427 19.122 10.3957 18.6339 10.8839C18.1457 11.372 17.3543 11.372 16.8661 10.8839L13.25 7.26776V19.75C13.25 20.4404 12.6903 21 12 21C11.3096 21 10.75 20.4404 10.75 19.75V7.26777L7.13388 10.8839C6.64573 11.372 5.85427 11.372 5.36612 10.8839C4.87796 10.3957 4.87796 9.60427 5.36612 9.11612L11.1161 3.36612C11.3505 3.1317 11.6685 3 12 3Z" fill="currentColor"
+                                />
+                            </svg>
+                        </button>
+                    </form>
                 </div>
-            </form>
+            </div>
         </div>
     )
 }
 
-// ── Styles ───────────────────────────────────────────────────────────────────
+// ── Styles ────────────────────────────────────────────────────────────────────
 
-const CREAM = "#F6F2EE"
-const DARK  = "#21201C"
-const MID   = "#63635E"
-const SAND  = "#E8E2DA"
+const SAND_BG  = "#FAF8F5"
+const DARK     = "#21201C"
+const MID      = "#6B6560"
+const BORDER   = "rgba(33,32,28,0.08)"
 
-const containerStyle: React.CSSProperties = {
+const outerStyle: React.CSSProperties = {
     display: "flex",
     flexDirection: "column",
     width: "100%",
     height: "100%",
-    maxWidth: "460px",
-    maxHeight: "640px",
-    backgroundColor: CREAM,
-    borderRadius: "20px",
     fontFamily: '-apple-system, BlinkMacSystemFont, "Inter", "Segoe UI", sans-serif',
-    overflow: "hidden",
     WebkitFontSmoothing: "antialiased",
-    boxShadow: "0 24px 60px rgba(33,32,28,0.12), 0 4px 16px rgba(33,32,28,0.06)",
+    position: "relative",
+    overflow: "hidden",
 }
 
-const headerStyle: React.CSSProperties = {
-    display: "flex",
-    alignItems: "center",
-    padding: "16px 20px",
-    gap: "12px",
-    borderBottom: `1px solid ${SAND}`,
-    backgroundColor: "rgba(246,242,238,0.9)",
-    backdropFilter: "blur(12px)",
-}
-
-const headerNameStyle: React.CSSProperties = {
-    fontSize: "15px",
-    fontWeight: 600,
-    color: DARK,
-    lineHeight: 1.2,
-    letterSpacing: "-0.01em",
-}
-
-const headerRoleStyle: React.CSSProperties = {
-    fontSize: "12px",
-    color: MID,
-    marginTop: "1px",
-    letterSpacing: "0.01em",
-}
-
-const onlinePillStyle: React.CSSProperties = {
-    marginLeft: "auto",
-    display: "flex",
-    alignItems: "center",
-    gap: "5px",
-    backgroundColor: "rgba(52,199,89,0.1)",
-    color: "#1A8F3A",
-    fontSize: "11px",
-    fontWeight: 500,
-    padding: "4px 10px",
-    borderRadius: "20px",
-    letterSpacing: "0.01em",
-}
-
-const onlineDotStyle: React.CSSProperties = {
-    width: "6px",
-    height: "6px",
-    backgroundColor: "#34C759",
-    borderRadius: "50%",
-}
-
-const chatAreaStyle: React.CSSProperties = {
+const feedStyle: React.CSSProperties = {
     flex: 1,
     overflowY: "auto",
-    padding: "20px 20px 8px",
+    padding: "24px 20px 12px",
     display: "flex",
     flexDirection: "column",
+    gap: "16px",
+    scrollbarWidth: "none",
+}
+
+// Empty state
+const emptyStyle: React.CSSProperties = {
+    display: "flex",
+    flexDirection: "column",
+    gap: "20px",
+    flex: 1,
+    justifyContent: "flex-end",
+    paddingBottom: "8px",
+}
+
+const identityStyle: React.CSSProperties = {
+    display: "flex",
+    alignItems: "center",
     gap: "12px",
 }
 
-const emptyStateStyle: React.CSSProperties = {
+const avatarStyle: React.CSSProperties = {
+    width: 44,
+    height: 44,
+    borderRadius: "50%",
+    color: "#fff",
     display: "flex",
-    flexDirection: "column",
     alignItems: "center",
-    flex: 1,
-    paddingTop: "8px",
+    justifyContent: "center",
+    fontSize: 16,
+    fontWeight: 700,
+    letterSpacing: "-0.02em",
+    flexShrink: 0,
 }
 
-const profileCardStyle: React.CSSProperties = {
-    display: "flex",
-    flexDirection: "column",
-    alignItems: "center",
-    textAlign: "center",
-    padding: "24px 16px 20px",
-    gap: "8px",
-}
-
-const profileCardNameStyle: React.CSSProperties = {
-    fontSize: "18px",
+const idNameStyle: React.CSSProperties = {
+    fontSize: "16px",
     fontWeight: 700,
     color: DARK,
     letterSpacing: "-0.02em",
-    marginTop: "4px",
+    lineHeight: 1.2,
 }
 
-const profileCardRoleStyle: React.CSSProperties = {
+const idRoleStyle: React.CSSProperties = {
     fontSize: "13px",
     color: MID,
-    letterSpacing: "0.01em",
+    marginTop: 2,
 }
 
-const profileCardBioStyle: React.CSSProperties = {
-    fontSize: "13px",
-    color: MID,
-    lineHeight: 1.55,
-    maxWidth: "280px",
-    margin: "6px 0 0",
-}
-
-const promptsWrapStyle: React.CSSProperties = {
+const promptsStyle: React.CSSProperties = {
     display: "flex",
     flexDirection: "column",
-    gap: "8px",
-    width: "100%",
-    marginTop: "4px",
+    gap: "6px",
 }
 
-const promptButtonStyle: React.CSSProperties = {
+const promptStyle: React.CSSProperties = {
     display: "flex",
     alignItems: "center",
     gap: "10px",
-    padding: "12px 16px",
-    backgroundColor: "rgba(255,255,255,0.7)",
-    border: `1px solid ${SAND}`,
-    borderRadius: "12px",
+    padding: "11px 16px",
+    backgroundColor: "rgba(255,255,255,0.6)",
+    border: `1px solid ${BORDER}`,
+    borderRadius: "14px",
     color: DARK,
-    fontSize: "13px",
+    fontSize: "14px",
     cursor: "pointer",
     textAlign: "left",
     fontFamily: "inherit",
     letterSpacing: "-0.01em",
     lineHeight: 1.4,
-    transition: "background-color 0.15s",
+    boxShadow: "0 1px 3px rgba(0,0,0,0.04)",
 }
 
-const promptArrowStyle: React.CSSProperties = {
+const promptIconStyle: React.CSSProperties = {
     color: MID,
     fontSize: "14px",
     flexShrink: 0,
+    opacity: 0.6,
 }
 
-const messageRowStyle: React.CSSProperties = {
+// Message bubbles
+const smallAvatarStyle: React.CSSProperties = {
+    width: 26,
+    height: 26,
+    borderRadius: "50%",
+    color: "#fff",
     display: "flex",
-    alignItems: "flex-end",
-    gap: "8px",
+    alignItems: "center",
+    justifyContent: "center",
+    fontSize: 10,
+    fontWeight: 700,
+    flexShrink: 0,
+    letterSpacing: "-0.01em",
+    marginBottom: 2,
 }
 
-const userBubbleStyle: React.CSSProperties = {
+const userBubble: React.CSSProperties = {
     backgroundColor: DARK,
     color: "#F8F5F1",
     padding: "10px 15px",
     borderRadius: "18px 18px 4px 18px",
     fontSize: "14px",
-    lineHeight: 1.5,
-    maxWidth: "78%",
+    lineHeight: 1.55,
+    maxWidth: "76%",
     wordBreak: "break-word",
     letterSpacing: "-0.01em",
 }
 
-const botBubbleStyle: React.CSSProperties = {
-    backgroundColor: "rgba(255,255,255,0.75)",
+const botBubble: React.CSSProperties = {
+    backgroundColor: "rgba(255,255,255,0.72)",
     color: DARK,
     padding: "10px 15px",
     borderRadius: "18px 18px 18px 4px",
     fontSize: "14px",
     lineHeight: 1.55,
-    maxWidth: "78%",
+    maxWidth: "76%",
     wordBreak: "break-word",
     letterSpacing: "-0.01em",
-    border: `1px solid ${SAND}`,
-}
-
-const inputBarStyle: React.CSSProperties = {
-    padding: "12px 16px 16px",
-    backgroundColor: CREAM,
-    borderTop: `1px solid ${SAND}`,
-}
-
-const inputWrapStyle: React.CSSProperties = {
-    display: "flex",
-    alignItems: "center",
-    backgroundColor: "#FFFFFF",
-    borderRadius: "14px",
-    padding: "6px 6px 6px 16px",
-    gap: "8px",
-    transition: "box-shadow 0.15s",
-}
-
-const inputStyle: React.CSSProperties = {
-    flex: 1,
-    border: "none",
-    outline: "none",
-    backgroundColor: "transparent",
-    fontSize: "14px",
-    color: DARK,
-    fontFamily: "inherit",
-    letterSpacing: "-0.01em",
-    minWidth: 0,
-    padding: "6px 0",
-}
-
-const sendButtonStyle: React.CSSProperties = {
-    display: "flex",
-    alignItems: "center",
-    justifyContent: "center",
-    width: "36px",
-    height: "36px",
-    borderRadius: "10px",
-    border: "none",
-    color: "#FAF7F4",
-    flexShrink: 0,
-    transition: "background-color 0.15s",
+    border: `1px solid ${BORDER}`,
+    boxShadow: "0 1px 4px rgba(0,0,0,0.04)",
 }
 
 const errorStyle: React.CSSProperties = {
     color: "#8B2020",
-    backgroundColor: "rgba(220,80,80,0.08)",
-    border: "1px solid rgba(220,80,80,0.15)",
-    padding: "10px 14px",
+    backgroundColor: "rgba(200,60,60,0.07)",
+    border: "1px solid rgba(200,60,60,0.14)",
+    padding: "9px 14px",
     borderRadius: "10px",
     fontSize: "13px",
     textAlign: "center",
 }
 
-// ── Framer Property Controls ─────────────────────────────────────────────────
+// Pill input
+const pillWrapStyle: React.CSSProperties = {
+    padding: "0 16px 20px",
+    display: "flex",
+    justifyContent: "center",
+}
+
+const pillStyle: React.CSSProperties = {
+    width: "100%",
+    maxWidth: "520px",
+    height: "66px",
+    borderRadius: "48px",
+    backgroundColor: "rgba(250,248,245,0.85)",
+    boxShadow: PILL_SHADOW,
+    display: "flex",
+    alignItems: "center",
+    padding: "7px",
+    gap: "0",
+    overflow: "hidden",
+}
+
+const pillAvatarStyle: React.CSSProperties = {
+    width: 50,
+    height: 50,
+    borderRadius: "999px",
+    color: "#fff",
+    display: "flex",
+    alignItems: "center",
+    justifyContent: "center",
+    fontSize: 15,
+    fontWeight: 700,
+    letterSpacing: "-0.02em",
+    flexShrink: 0,
+}
+
+const pillFormStyle: React.CSSProperties = {
+    flex: 1,
+    display: "flex",
+    alignItems: "center",
+    minWidth: 0,
+    paddingLeft: "4px",
+}
+
+const pillInputStyle: React.CSSProperties = {
+    flex: 1,
+    border: "none",
+    outline: "none",
+    backgroundColor: "transparent",
+    fontSize: "16px",
+    color: DARK,
+    fontFamily: "inherit",
+    letterSpacing: "-0.01em",
+    padding: "0 12px",
+    minWidth: 0,
+    caretColor: DARK,
+}
+
+const pillSendStyle: React.CSSProperties = {
+    display: "flex",
+    alignItems: "center",
+    justifyContent: "center",
+    width: 48,
+    height: 48,
+    borderRadius: "50%",
+    border: "none",
+    backgroundColor: "transparent",
+    flexShrink: 0,
+    transition: "color 0.15s",
+    padding: 0,
+}
+
+// ── Framer Property Controls ──────────────────────────────────────────────────
 
 addPropertyControls(AIProfileChat, {
     apiEndpoint: {
@@ -556,6 +518,11 @@ addPropertyControls(AIProfileChat, {
         title: "Initials",
         defaultValue: "AM",
     },
+    avatarColor: {
+        type: ControlType.Color,
+        title: "Avatar Color",
+        defaultValue: "#B89A72",
+    },
     placeholderText: {
         type: ControlType.String,
         title: "Placeholder",
@@ -566,9 +533,9 @@ addPropertyControls(AIProfileChat, {
         title: "Suggested Prompts",
         control: { type: ControlType.String },
         defaultValue: [
-            "What are your core skills?",
-            "Tell me about your latest project.",
-            "Are you available for freelance work?",
+            "What are you currently working on?",
+            "What's your tech stack?",
+            "Are you open to freelance work?",
         ],
     },
 })
