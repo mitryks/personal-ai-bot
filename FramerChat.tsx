@@ -22,7 +22,6 @@ const defaultPrompts = [
     "Are you open to freelance work?",
 ]
 
-// Exact shadow from Delphi source
 const PILL_SHADOW = [
     "0 12px 12px 0 rgba(0,0,0,0.09)",
     "0 17.2px 17.2px -8.6px rgba(0,0,0,0.03)",
@@ -51,12 +50,13 @@ function Avatar({ initials, color, size = 40 }: any) {
     )
 }
 
-function TypingDots() {
+// color prop lets us match dots to background context
+function TypingDots({ color = "#B0ADA9" }: any) {
     return (
         <div style={{ display: "flex", gap: 5, alignItems: "center", padding: "3px 0" }}>
             {[0, 0.14, 0.28].map((delay, i) => (
                 <motion.div key={i}
-                    style={{ width: 6, height: 6, borderRadius: "50%", backgroundColor: "rgba(255,255,255,0.45)" }}
+                    style={{ width: 6, height: 6, borderRadius: "50%", backgroundColor: color }}
                     animate={{ opacity: [0.2, 1, 0.2], y: [0, -4, 0] }}
                     transition={{ repeat: Infinity, duration: 0.9, delay, ease: "easeInOut" }}
                 />
@@ -129,7 +129,7 @@ export default function AIProfileChat(props: Props) {
         suggestedPrompts = defaultPrompts,
         avatarInitials   = "AM",
         avatarColor      = "#B89A72",
-        overlayBg        = "#212121",
+        overlayBg        = "#FDFCFB",
     } = props
 
     const [messages, setMessages] = useState([])
@@ -253,16 +253,20 @@ export default function AIProfileChat(props: Props) {
                                         display: "flex",
                                         justifyContent: msg.role === "user" ? "flex-end" : "flex-start",
                                         alignItems: "flex-end",
-                                        gap: 12,
+                                        gap: 8,
                                     }}
-                                    initial={{ opacity: 0, y: 14 }}
+                                    initial={{ opacity: 0, y: 12 }}
                                     animate={{ opacity: 1, y: 0 }}
-                                    transition={{ duration: 0.24, ease: [0.16, 1, 0.3, 1] }}
+                                    transition={{ duration: 0.22, ease: [0.16, 1, 0.3, 1] }}
                                 >
                                     {msg.role === "bot" && (
-                                        <Avatar initials={avatarInitials} color={avatarColor} size={30} />
+                                        <Avatar initials={avatarInitials} color={avatarColor} size={28} />
                                     )}
-                                    <div style={msg.role === "user" ? userBubble : botBubble}>
+                                    {/* User bubble uses avatarColor dynamically; bot bubble uses sand */}
+                                    <div style={msg.role === "user"
+                                        ? { ...userBubble, backgroundColor: avatarColor }
+                                        : botBubble
+                                    }>
                                         {msg.content.split("\n").map((line, j, arr) => (
                                             <React.Fragment key={j}>
                                                 {line}{j < arr.length - 1 && <br />}
@@ -277,15 +281,15 @@ export default function AIProfileChat(props: Props) {
                         <AnimatePresence>
                             {loading && (
                                 <motion.div
-                                    style={{ display: "flex", alignItems: "flex-end", gap: 12 }}
+                                    style={{ display: "flex", alignItems: "flex-end", gap: 8 }}
                                     initial={{ opacity: 0, y: 10 }}
                                     animate={{ opacity: 1, y: 0 }}
                                     exit={{ opacity: 0, scale: 0.95 }}
                                     transition={{ duration: 0.2 }}
                                 >
-                                    <Avatar initials={avatarInitials} color={avatarColor} size={30} />
-                                    <div style={{ ...botBubble, padding: "4px 0" }}>
-                                        <TypingDots />
+                                    <Avatar initials={avatarInitials} color={avatarColor} size={28} />
+                                    <div style={{ ...botBubble, paddingTop: 12, paddingBottom: 12 }}>
+                                        <TypingDots color="#B0ADA9" />
                                     </div>
                                 </motion.div>
                             )}
@@ -320,10 +324,10 @@ export default function AIProfileChat(props: Props) {
                                             initial={{ opacity: 0, y: 6 }}
                                             animate={{ opacity: 1, y: 0 }}
                                             transition={{ delay: 0.18 + i * 0.07, duration: 0.22 }}
-                                            whileHover={{ scale: 1.02, backgroundColor: "rgba(255,255,255,0.1)" }}
+                                            whileHover={{ scale: 1.02, backgroundColor: "#F3F2F1" }}
                                             whileTap={{ scale: 0.97 }}
                                         >
-                                            <span style={{ opacity: 0.4, marginRight: 6 }}>↗</span>
+                                            <span style={{ opacity: 0.45, marginRight: 6 }}>↗</span>
                                             {p}
                                         </motion.button>
                                     ))}
@@ -334,14 +338,14 @@ export default function AIProfileChat(props: Props) {
                         <div ref={bottomRef} style={{ height: 8 }} />
                     </div>
 
-                    {/* Bottom pill input */}
+                    {/* Bottom pill input — light style matching the overlay */}
                     <motion.div
                         style={overlayPillWrapStyle}
                         initial={{ opacity: 0, y: 20 }}
                         animate={{ opacity: 1, y: 0 }}
                         transition={{ delay: 0.1, ...SPRING }}
                     >
-                        <PillInput {...pillProps} inputRef={inputRef} compact dark />
+                        <PillInput {...pillProps} inputRef={inputRef} compact />
                     </motion.div>
                 </motion.div>
             )}
@@ -374,14 +378,16 @@ export default function AIProfileChat(props: Props) {
 
 // ── Styles ────────────────────────────────────────────────────────────────────
 
-// ChatGPT dark palette (used in the overlay)
-const GPT_TEXT   = "#ececec"
-const GPT_MUTED  = "rgba(236,236,236,0.45)"
-const GPT_BORDER = "rgba(255,255,255,0.08)"
+// Delphi-inspired warm sand palette (used in the overlay)
+// Radix "sand" scale approximations
+const D_TEXT   = "#21201C"                  // sand-12  — near-black warm
+const D_MUTED  = "#63605E"                  // sand-11  — medium warm gray
+const D_BOT_BG = "#EBEBEA"                  // sand-4   — light warm gray bubble
+const D_BORDER = "rgba(33,32,28,0.07)"      // sand-6
+const D_INPUT_BORDER = "rgba(33,32,28,0.12)" // sand-7 — slightly stronger for input
 
-// Light palette (used in the default floating pill)
-const DARK   = "#21201C"
-const BORDER = "rgba(33,32,28,0.08)"
+// Light palette for default floating pill
+const DARK = "#21201C"
 
 const FONT = '-apple-system, BlinkMacSystemFont, "Inter", "Segoe UI", sans-serif'
 
@@ -392,13 +398,11 @@ const rootStyle: React.CSSProperties = {
     minHeight: 80,
     display: "flex",
     flexDirection: "column",
-    justifyContent: "flex-end", // pill always visible at bottom
+    justifyContent: "flex-end",
     fontFamily: FONT,
     WebkitFontSmoothing: "antialiased",
-    // no overflow: hidden — that was clipping the pill in Framer's canvas
 }
 
-// Default: pill in normal flow, pushed to bottom by rootStyle's justify-content
 const defaultPillWrapStyle: React.CSSProperties = {
     display: "flex",
     justifyContent: "center",
@@ -407,7 +411,6 @@ const defaultPillWrapStyle: React.CSSProperties = {
     boxSizing: "border-box",
 }
 
-// Fullscreen overlay — rendered via portal, covers entire viewport
 const overlayStyle: React.CSSProperties = {
     position: "fixed",
     inset: 0,
@@ -424,7 +427,7 @@ const topBarStyle: React.CSSProperties = {
     alignItems: "center",
     justifyContent: "space-between",
     padding: "16px 20px",
-    borderBottom: `1px solid ${GPT_BORDER}`,
+    borderBottom: `1px solid ${D_BORDER}`,
     flexShrink: 0,
 }
 
@@ -434,7 +437,7 @@ const backBtnStyle: React.CSSProperties = {
     gap: 6,
     background: "none",
     border: "none",
-    color: GPT_MUTED,
+    color: D_MUTED,
     fontSize: "14px",
     fontWeight: 500,
     cursor: "pointer",
@@ -454,55 +457,58 @@ const topIdentityStyle: React.CSSProperties = {
 const topNameStyle: React.CSSProperties = {
     fontSize: "14px",
     fontWeight: 600,
-    color: GPT_TEXT,
+    color: D_TEXT,
     letterSpacing: "-0.01em",
 }
 
 const feedStyle: React.CSSProperties = {
     flex: 1,
     overflowY: "auto",
-    padding: "28px 20px 8px",
+    padding: "20px 20px 8px",
     display: "flex",
     flexDirection: "column",
-    gap: 22,
+    gap: 10,
     scrollbarWidth: "none",
-    maxWidth: 760,
+    maxWidth: 720,
     width: "100%",
     margin: "0 auto",
     boxSizing: "border-box",
 }
 
-// User bubble: ChatGPT-style dark gray pill
+// User bubble: Delphi-style — rounded pill, avatar accent color, white text
 const userBubble: React.CSSProperties = {
-    backgroundColor: "#2f2f2f",
-    color: GPT_TEXT,
-    padding: "12px 18px",
-    borderRadius: "18px",
+    // backgroundColor set dynamically to avatarColor in JSX
+    color: "#fff",
+    padding: "10px 16px",
+    borderRadius: "24px 24px 6px 24px",
     fontSize: "15px",
-    lineHeight: 1.6,
+    lineHeight: 1.55,
     maxWidth: "72%",
     wordBreak: "break-word",
     letterSpacing: "-0.01em",
+    fontWeight: 500,
 }
 
-// Bot response: ChatGPT-style — no bubble, just text on dark background
+// Bot bubble: Delphi-style — warm sand pill, dark text
 const botBubble: React.CSSProperties = {
-    backgroundColor: "transparent",
-    color: GPT_TEXT,
-    padding: "2px 0",
+    backgroundColor: D_BOT_BG,
+    color: D_TEXT,
+    padding: "10px 16px",
+    borderRadius: "24px 24px 24px 6px",
     fontSize: "15px",
-    lineHeight: 1.75,
-    maxWidth: "85%",
+    lineHeight: 1.6,
+    maxWidth: "78%",
     wordBreak: "break-word",
     letterSpacing: "-0.01em",
+    fontWeight: 500,
 }
 
 const errorStyle: React.CSSProperties = {
-    color: "#f87171",
-    backgroundColor: "rgba(248,113,113,0.1)",
-    border: "1px solid rgba(248,113,113,0.2)",
+    color: "#9B2020",
+    backgroundColor: "rgba(200,60,60,0.06)",
+    border: "1px solid rgba(200,60,60,0.12)",
     padding: "9px 14px",
-    borderRadius: "10px",
+    borderRadius: "12px",
     fontSize: "13px",
     textAlign: "center",
 }
@@ -510,20 +516,22 @@ const errorStyle: React.CSSProperties = {
 const suggestionsStyle: React.CSSProperties = {
     display: "flex",
     flexDirection: "column",
-    gap: 6,
-    marginTop: 4,
-    paddingLeft: 42, // avatar(30) + gap(12)
+    gap: 5,
+    marginTop: 2,
+    paddingLeft: 36, // avatar(28) + gap(8)
 }
 
+// Delphi suggestion pills: clean warm sand, rounded-full, medium weight
 const suggestionPillStyle: React.CSSProperties = {
     display: "inline-flex",
     alignItems: "center",
-    padding: "9px 14px",
-    backgroundColor: "rgba(255,255,255,0.06)",
-    border: `1px solid ${GPT_BORDER}`,
-    borderRadius: "20px",
-    color: GPT_TEXT,
+    padding: "7px 14px",
+    backgroundColor: "#F9F9F8",
+    border: `1px solid ${D_INPUT_BORDER}`,
+    borderRadius: "999px",
+    color: D_MUTED,
     fontSize: "13px",
+    fontWeight: 500,
     cursor: "pointer",
     textAlign: "left",
     fontFamily: "inherit",
@@ -534,12 +542,16 @@ const suggestionPillStyle: React.CSSProperties = {
     transition: "background-color 0.15s",
 }
 
+// Overlay bottom — softer blur strip, warm border
 const overlayPillWrapStyle: React.CSSProperties = {
-    padding: "12px 20px 24px",
+    padding: "10px 20px 22px",
     display: "flex",
     justifyContent: "center",
     flexShrink: 0,
-    borderTop: `1px solid ${GPT_BORDER}`,
+    borderTop: `1px solid ${D_BORDER}`,
+    backgroundColor: "rgba(253,252,251,0.85)",
+    backdropFilter: "blur(12px)",
+    WebkitBackdropFilter: "blur(12px)",
 }
 
 // Pill shared base style (background/shadow overridden per context)
@@ -598,7 +610,7 @@ addPropertyControls(AIProfileChat, {
     botRole:         { type: ControlType.String, title: "Role",         defaultValue: "Product Designer" },
     avatarInitials:  { type: ControlType.String, title: "Initials",     defaultValue: "AM" },
     avatarColor:     { type: ControlType.Color,  title: "Avatar Color", defaultValue: "#B89A72" },
-    overlayBg:       { type: ControlType.Color,  title: "Overlay BG",  defaultValue: "#212121" },
+    overlayBg:       { type: ControlType.Color,  title: "Overlay BG",  defaultValue: "#FDFCFB" },
     placeholderText: { type: ControlType.String, title: "Placeholder",  defaultValue: "Ask me anything..." },
     suggestedPrompts: {
         type: ControlType.Array,
