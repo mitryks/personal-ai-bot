@@ -1,6 +1,6 @@
 import os
 import json
-from flask import Flask, request, jsonify
+from flask import Flask, request, jsonify, make_response
 from flask_cors import CORS
 from flask_limiter import Limiter
 from flask_limiter.util import get_remote_address
@@ -11,8 +11,20 @@ from openai import OpenAI
 load_dotenv()
 
 app = Flask(__name__)
-# Enable CORS for Framer (can restrict to specific domains later)
-CORS(app)
+CORS(app, origins="*", allow_headers=["Content-Type"], methods=["GET", "POST", "OPTIONS"])
+
+# Intercept ALL preflight OPTIONS requests before the rate limiter or route
+# handlers can touch them. Browsers require a 2xx response to the preflight
+# or they block the actual POST — this guarantees that.
+@app.before_request
+def handle_preflight():
+    if request.method == "OPTIONS":
+        response = make_response()
+        response.headers["Access-Control-Allow-Origin"] = "*"
+        response.headers["Access-Control-Allow-Methods"] = "GET, POST, OPTIONS"
+        response.headers["Access-Control-Allow-Headers"] = "Content-Type"
+        response.headers["Access-Control-Max-Age"] = "3600"
+        return response, 200
 
 # Rate limiting: 30 requests per minute per IP
 limiter = Limiter(
@@ -23,7 +35,10 @@ limiter = Limiter(
 )
 
 # Initialize OpenAI client
-client = OpenAI(api_key=os.environ.get("OPENAI_API_KEY"))
+api_key = os.environ.get("OPENAI_API_KEY")
+if not api_key:
+    raise RuntimeError("OPENAI_API_KEY environment variable is not set.")
+client = OpenAI(api_key=api_key)
 
 # Load knowledge base files on startup
 try:
